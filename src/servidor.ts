@@ -1,8 +1,18 @@
 import express = require("express");
-import type { Request, Response } from "express";
+import type { Request, Response, NextFunction } from "express";
+import os = require("os");
 
 const app = express();
 const PUERTO = Number(process.env.PORT) || 9090;
+
+// Nombre del nodo: dentro de Docker es el hostname del contenedor (nodo1, nodo2)
+const NODO = os.hostname();
+
+// Cada respuesta indica qué nodo la atendió (sirve para ver el balanceo)
+app.use((_req: Request, res: Response, next: NextFunction) => {
+  res.setHeader("X-Nodo", NODO);
+  next();
+});
 
 interface Tutor {
   id: number;
@@ -19,9 +29,9 @@ const tutores: Tutor[] = [
   { id: 3, tutor: "Rodrigo Mejía", materia: "Inglés", horario: "Vie 14:00", cupos: 5 }
 ];
 
-// Estado del servicio: sirve para comprobar que Apache llega a Express
+// Health check: Docker y Nginx usan esta ruta para saber si el nodo está vivo
 app.get("/api/salud", (_req: Request, res: Response) => {
-  res.json({ estado: "ok", servicio: "portal-tutorias", hora: new Date().toISOString() });
+  res.json({ estado: "ok", servicio: "portal-tutorias", nodo: NODO, hora: new Date().toISOString() });
 });
 
 // Lista de materias disponibles (sin repetir)
@@ -37,7 +47,7 @@ app.get("/api/tutores", (req: Request, res: Response) => {
     ? tutores.filter((t) => t.materia.toLowerCase().includes(materia))
     : tutores;
 
-  res.json({ total: lista.length, tutores: lista });
+  res.json({ nodo: NODO, total: lista.length, tutores: lista });
 });
 
 // Ruta dinámica: un tutor por su id, ej. /api/tutores/2
@@ -59,5 +69,5 @@ app.use("/api", (_req: Request, res: Response) => {
 });
 
 app.listen(PUERTO, () => {
-  console.log(`Servidor Express corriendo en http://localhost:${PUERTO}`);
+  console.log(`[${NODO}] Servidor Express corriendo en el puerto ${PUERTO}`);
 });
